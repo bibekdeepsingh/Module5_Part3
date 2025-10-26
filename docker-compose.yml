@@ -1,0 +1,73 @@
+version: "3.8"
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: prf3-mongo
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: prf3-backend
+    environment:
+      MONGO_URI: mongodb://mongo:27017/bank_app
+      SECRET_KEY: change-me-in-prod
+    expose:
+      - "5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  transactions:
+    build:
+      context: ./transactions
+      dockerfile: Dockerfile
+    container_name: prf3-transactions
+    environment:
+      PORT: "7000"
+      MONGO_URI: mongodb://mongo:27017/bank_app
+    expose:
+      - "7000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Static student portfolio (HTML/CSS/assets) served by nginx in this container
+  studentportfolio:
+    build:
+      context: ./studentportfolio
+      dockerfile: Dockerfile
+    container_name: prf3-frontend
+    expose:
+      - "80"
+    depends_on:
+      - backend
+      - transactions
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: prf3-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - studentportfolio
+      - backend
+      - transactions
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
